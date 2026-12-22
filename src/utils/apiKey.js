@@ -34,3 +34,11 @@ export const requestHasValidApiKey = (request, expectedKey) => {
   const providedKey = extractApiKeyFromHeaders(request?.headers);
   return apiKeysMatch(providedKey, expectedKey);
 };
+
+/**
+ * Wraps a route's own main-key check so the limited API key passes it too. The auth
+ * plugin has already matched that key to this exact path.
+ */
+export const orLimitedApiKey = (check) => (request, h) => (
+  request.auth.credentials?.limitedApiKey ? h.continue : check(request, h)
+);

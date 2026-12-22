@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22
+
+- Support a second API key limited to speech and transcription. Set
+  `AUTH_LIMITED_API_KEY` and list its voices in `AUTH_LIMITED_VOICES`. It has its own
+  daily amounts per client address. Without it, nothing changes.
+
 ## 2026-11-02
 
 - Fix intermittent 502s on POST requests behind nginx. The API closed idle

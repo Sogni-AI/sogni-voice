@@ -15,7 +15,7 @@ import {
   qwenTtsVoiceDesignService,
 } from '../services/qwenTts.js';
 import { tempFileManager } from '../utils/tempFile.js';
-import { requestHasValidApiKey } from '../utils/apiKey.js';
+import { orLimitedApiKey, requestHasValidApiKey } from '../utils/apiKey.js';
 
 const execFileAsync = promisify(execFile);
 const OPTIONAL_QWEN_STATUS_TIMEOUT_MS = 5000;
@@ -533,7 +533,7 @@ export const qwenTtsRoutes = [
     method: 'POST',
     path: '/qwen-tts/voices/clone/{cloneId}/generate',
     options: {
-      pre: [{ method: checkEnabled }, { method: checkCloneAuthorized }],
+      pre: [{ method: checkEnabled }, { method: orLimitedApiKey(checkCloneAuthorized) }],
       validate: {
         params: Joi.object({
           cloneId: Joi.string().required().pattern(/^[a-zA-Z0-9_-]+$/)

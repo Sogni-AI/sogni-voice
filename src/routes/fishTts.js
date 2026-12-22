@@ -11,7 +11,7 @@ import { config } from '../config/index.js';
 import { fishTtsService } from '../services/fishTts.js';
 import { drama3TtsService } from '../services/drama3Tts.js';
 import { tempFileManager } from '../utils/tempFile.js';
-import { requestHasValidApiKey } from '../utils/apiKey.js';
+import { orLimitedApiKey, requestHasValidApiKey } from '../utils/apiKey.js';
 import {
   ALLOWED_AUDIO_EXTENSIONS,
   getExtension,
@@ -199,7 +199,7 @@ const createFishTtsRoutes = ({
       method: 'POST',
       path: `${basePath}/voices/clone/{cloneId}/generate`,
       options: {
-        pre: [{ method: checkEnabled }, { method: checkCloneAuthorized }],
+        pre: [{ method: checkEnabled }, { method: orLimitedApiKey(checkCloneAuthorized) }],
         validate: {
           params: Joi.object({ cloneId: cloneIdSchema.required() }),
           query: Joi.object({ format: Joi.string().valid('wav', 'opus', 'buffer') }).unknown(true),

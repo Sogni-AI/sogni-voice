@@ -167,6 +167,9 @@ This is a Hapi.js REST API with ES modules (`"type": "module"`).
 
 **Security**:
 - `DANGEROUSLY_ALLOW_IMPORTS` (false) - Allow voice clone imports without API key authentication
+- `AUTH_LIMITED_API_KEY` (none), `AUTH_LIMITED_VOICES` (none) - Second key for `POST /transcribe` and for speech with the listed `engine/voice` entries. `src/plugins/auth.js` allows it on exact paths, so new routes need the main key unless added there.
+- `AUTH_LIMITED_DAILY_CHARACTERS` (20000), `AUTH_LIMITED_DAILY_UPLOAD_MB` (100) - Its daily amounts per client address
+- `CLIENT_IP_HEADER` (none) - Header in which the reverse proxy puts the client address
 
 ## External Dependencies
 

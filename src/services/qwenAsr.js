@@ -21,8 +21,11 @@ export class QwenASRService {
   async initialize() {
     if (daemonReady) return;
     if (initPromise) return initPromise;
-    initPromise = this._startDaemon();
-    return initPromise;
+    const before = daemonProcess;
+    const start = this._startDaemon();
+    // An engine's exit clears its start. One that never became a process has no exit.
+    if (daemonProcess !== before) initPromise = start;
+    return start;
   }
 
   async _startDaemon() {

@@ -72,6 +72,19 @@ describe.each([
     expect(engines).toHaveLength(3);
   });
 
+  it('get an engine after a start that created no process', async () => {
+    const { spawn } = await import('node:child_process');
+    spawn.mockImplementationOnce(() => { throw new Error('spawn ENOMEM'); });
+    await expect(service[method]('/tmp/a.wav')).rejects.toThrow('ENOMEM');
+
+    const answers = [service[method]('/tmp/b.wav'), service[method]('/tmp/c.wav')];
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(engines).toHaveLength(1);
+    engines[0].reply({ status: 'ready' });
+    await expect(Promise.all(answers)).resolves.toHaveLength(2);
+    expect(engines).toHaveLength(1);
+  });
+
   it('are answered when the engine dies as one is sent, and the server stays up', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const request = service[method]('/tmp/a.wav');

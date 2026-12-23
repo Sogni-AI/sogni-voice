@@ -125,4 +125,23 @@ describe.skipIf(!available)('POST /transcribe with the NVIDIA Parakeet daemon', 
     expect((await send(short)).status).toBe(200);
     expect(windows(kind)).toBeLessThan(15);
   });
+
+  it.each([
+    ['the text', {}, 'text'],
+    ['the timestamps', { timestamps: 'true' }, 'timestamps'],
+  ])('answers short recordings while it works on %s of a long one', async (_name, fields, kind) => {
+    const answered = [];
+    const track = (name, answer) => answer.then((value) => { answered.push(name); return value; });
+    const first = track('long', send(long, fields));
+    await vi.waitFor(() => expect(windows(kind)).toBeGreaterThan(0), { timeout: 10000 });
+    const second = track('next long', send(record('next-long.wav', 5)));
+    const quick = track('short', send(short));
+
+    expect((await quick).body.transcript).toBe('8000');
+    const { body } = await first;
+    const text = body.transcript ?? body.timestamps.map((segment) => segment.text).join(' ');
+    expect(samples(text)).toBe(20 * 16000);
+    expect(samples((await second).body.transcript)).toBe(5 * 16000);
+    expect(answered).toEqual(['short', 'long', 'next long']);
+  });
 });

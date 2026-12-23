@@ -132,7 +132,8 @@ Judge the quality by ear before keeping it.
   parakeet-mlx's streaming context. Batch `/transcribe` keeps sentence and word
   timestamps. Sentences are grouped at sentence-ending punctuation, and long
   files are transcribed in `PARAKEET_CHUNK_DURATION` windows (default 120 s),
-  each cut at a quiet point.
+  each cut at a quiet point. Recordings that fit in one window are answered
+  between the windows of a longer one.
 - **Drama 3 chunks do not share context.** Text is validated and split exactly as
   drama3-mlx does it (`scripts/drama3_text.py`: chunks of about 300 bytes with at
   most three speakers, joined without pauses). drama3-mlx also passes earlier

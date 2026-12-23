@@ -11,14 +11,17 @@ Realtime streaming is not available on this backend; stream requests fail and
 the ready message reports realtime: false.
 """
 
+import json
 import os
+import select
 import sys
 import traceback
+from collections import deque
 from functools import cached_property
 from types import SimpleNamespace
 
-from audio_decode import decode_samples
-from parakeet_daemon import MODEL_ID, MODEL_REVISION, ParakeetDaemon
+from audio_decode import RecordingTooLong, decode_samples
+from parakeet_daemon import CHUNK_DURATION, MODEL_ID, MODEL_REVISION, ParakeetDaemon
 
 SENTENCE_END = (".", "?", "!", "…", "。", "？", "！")
 # A long recording is transcribed in windows of PARAKEET_CHUNK_DURATION seconds,
@@ -151,7 +154,62 @@ class TranscriptionResult:
         return sentences_from_tokens(self.tokens)
 
 
+class RequestLines:
+    """Lines from stdin, one at a time or all that have arrived so far."""
+
+    def __init__(self):
+        self._lines = deque()
+        self._partial = b""
+        self._open = True
+
+    def _read(self) -> None:
+        data = os.read(sys.stdin.fileno(), 65536)
+        self._open = bool(data)
+        *lines, self._partial = (self._partial + (data or b"\n")).split(b"\n")
+        self._lines.extend(line for line in lines if line.strip())
+
+    def wait(self) -> str:
+        """The next line, or an empty one once stdin is closed."""
+        while self._open and not self._lines:
+            self._read()
+        return self._lines.popleft().decode() if self._lines else ""
+
+    def arrived(self) -> list:
+        while self._open and select.select([sys.stdin.fileno()], [], [], 0)[0]:
+            self._read()
+        lines = [line.decode() for line in self._lines]
+        self._lines.clear()
+        return lines
+
+
 class ParakeetTransformersDaemon(ParakeetDaemon):
+    def __init__(self):
+        super().__init__()
+        self.requests = RequestLines()
+        self.set_aside = deque()
+
+    def next_line(self) -> str:
+        return self.set_aside.popleft() if self.set_aside else self.requests.wait()
+
+    def between_windows(self, audio_path: str) -> None:
+        """Also answers the short recordings that came in, so they don't wait for all of a
+        long one. Each fits in one window, so this is never called for them in turn."""
+        super().between_windows(audio_path)
+        for line in self.requests.arrived():
+            if self.fits_one_window(line):
+                self.send_response(self.handle_request(line))
+            else:
+                self.set_aside.append(line)
+
+    def fits_one_window(self, line: str) -> bool:
+        try:
+            decode_samples(json.loads(line)["audio_path"], self.sample_rate, CHUNK_DURATION)
+        except RecordingTooLong:
+            return False
+        except Exception:
+            pass  # handle_request reports what is wrong with it
+        return True
+
     def run_model(self, audio_path: str, chunk_duration: float):
         return self.model.transcribe(
             audio_path,

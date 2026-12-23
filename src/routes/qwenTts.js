@@ -885,7 +885,10 @@ export const qwenTtsRoutes = [
     path: '/qwen-tts/voices/clone/import',
     options: {
       auth: false,
-      pre: [{ method: checkEnabled }, { method: checkImportAuthorized }],
+      // Decided from the headers, before the upload is read.
+      ext: {
+        onPreAuth: [{ method: checkEnabled }, { method: checkImportAuthorized }],
+      },
       payload: {
         maxBytes: config.upload.maxFileSizeBytes,
         output: 'stream',

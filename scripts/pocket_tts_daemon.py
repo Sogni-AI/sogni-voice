@@ -216,19 +216,16 @@ class PocketTTSDaemon:
 
             print(f"[create_voice_clone] Creating clone '{clone_id}' from {audio_path}", file=sys.stderr)
 
-            clone_dir = os.path.join(VOICE_CLONES_DIR, clone_id)
-            os.makedirs(clone_dir, exist_ok=True)
-
             start_time = time.time()
-            # Copy reference audio to clone directory for future state extraction
-            import shutil as _shutil
-            ref_audio_path = os.path.join(clone_dir, "reference.wav")
-            _shutil.copy2(audio_path, ref_audio_path)
-
-            # Extract voice state from audio and cache it
-            state = self.model.get_state_for_audio_prompt(ref_audio_path)
+            # Before anything is stored, so a clip the model cannot use leaves nothing behind
+            state = self.model.get_state_for_audio_prompt(audio_path)
             elapsed = time.time() - start_time
             print(f"[create_voice_clone] State extracted in {elapsed:.2f}s", file=sys.stderr)
+
+            # Copy reference audio to clone directory for future state extraction
+            clone_dir = os.path.join(VOICE_CLONES_DIR, clone_id)
+            os.makedirs(clone_dir, exist_ok=True)
+            shutil.copy2(audio_path, os.path.join(clone_dir, "reference.wav"))
 
             # Save metadata
             metadata = {"clone_id": clone_id, "source_audio": os.path.basename(audio_path)}

@@ -1075,7 +1075,7 @@ with open('output.wav', 'wb') as f:
 
 #### Voice Cloning
 
-Create a voice clone from reference audio (5-10 seconds recommended):
+Create a voice clone from reference audio (5-10 seconds recommended, 5 minutes at most):
 
 > **Authentication required by default:** clone create/generate/download/delete/rename routes require a valid API key unless you explicitly set `DANGEROUSLY_ALLOW_VOICE_CLONING=1`.
 

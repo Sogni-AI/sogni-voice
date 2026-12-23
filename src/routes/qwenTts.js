@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { join, basename } from 'node:path';
 import { config } from '../config/index.js';
+import { convertReferenceAudio, unpackZip } from '../utils/cloneUploads.js';
 import {
   qwenTtsBaseService,
   qwenTtsCustomVoiceService,
@@ -497,14 +498,7 @@ export const qwenTtsRoutes = [
         const wavPath = await tempFileManager.createTempFile(tempDir, 'wav');
         console.log(`Converting audio to WAV: ${uploadedPath} -> ${wavPath}`);
 
-        await execFileAsync('ffmpeg', [
-          '-i', uploadedPath,
-          '-ar', '24000',    // 24kHz sample rate (Qwen TTS native rate)
-          '-ac', '1',        // Mono
-          '-c:a', 'pcm_s16le', // 16-bit PCM
-          '-y',              // Overwrite output
-          wavPath,
-        ], { timeout: 300000 });
+        await convertReferenceAudio(uploadedPath, wavPath, 24000);
 
         console.log('Audio conversion completed');
 
@@ -931,10 +925,7 @@ export const qwenTtsRoutes = [
         // Create extraction directory
         await mkdir(extractDir, { recursive: true });
 
-        // Extract ZIP using system unzip command
-        await execFileAsync('unzip', ['-o', zipPath, '-d', extractDir], {
-          timeout: 60000,
-        });
+        await unpackZip(zipPath, extractDir);
 
         // Find the voice clone file in extracted contents.
         const extractedFiles = await readdir(extractDir);

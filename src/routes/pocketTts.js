@@ -12,7 +12,7 @@ import { config } from '../config/index.js';
 import { convertReferenceAudio, unpackZip } from '../utils/cloneUploads.js';
 import { pocketTtsService } from '../services/pocketTts.js';
 import { tempFileManager } from '../utils/tempFile.js';
-import { requestHasValidApiKey } from '../utils/apiKey.js';
+import { orLimitedApiKey, requestHasValidApiKey } from '../utils/apiKey.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -256,7 +256,7 @@ export const pocketTtsRoutes = [
     method: 'POST',
     path: '/pocket-tts/voices/clone/{cloneId}/generate',
     options: {
-      pre: [{ method: checkEnabled }, { method: checkCloneAuthorized }],
+      pre: [{ method: checkEnabled }, { method: orLimitedApiKey(checkCloneAuthorized) }],
       validate: {
         params: Joi.object({
           cloneId: Joi.string().required().pattern(/^[a-zA-Z0-9_-]+$/)

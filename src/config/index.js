@@ -30,6 +30,13 @@ export const config = {
     excludePaths: ['/health', '/auth/status'],
     dangerouslyAllowImports: parseEnvBool(process.env.DANGEROUSLY_ALLOW_IMPORTS, false),
     dangerouslyAllowVoiceCloning: parseEnvBool(process.env.DANGEROUSLY_ALLOW_VOICE_CLONING, false),
+    // Optional second key for transcription and for speech with the listed voices.
+    limitedApiKey: process.env.AUTH_LIMITED_API_KEY || null,
+    // `engine/voice` entries, as they appear in the URL: fish-tts/narrator
+    limitedVoices: (process.env.AUTH_LIMITED_VOICES || '').split(',').map((entry) => entry.trim()).filter(Boolean),
+    limitedDailyCharacters: parseInt(process.env.AUTH_LIMITED_DAILY_CHARACTERS, 10) || 20000,
+    limitedDailyUploadBytes: (parseInt(process.env.AUTH_LIMITED_DAILY_UPLOAD_MB, 10) || 100) * 1024 * 1024,
+    clientIpHeader: process.env.CLIENT_IP_HEADER?.trim().toLowerCase() || null,
   },
   tts: {
     enabled: parseEnvBool(process.env.TTS_ENABLED, true),

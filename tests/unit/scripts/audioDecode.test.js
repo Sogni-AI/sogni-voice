@@ -64,6 +64,30 @@ ${body}
   });
 
   it.each([
+    ['its length is right', '64000', 'b""'],
+    ['an interrupted recorder left an old length', '32000', 'b""', '32036'],
+    ['tags follow the sound', '64000', 'tags'],
+    ['the tagger did not count its tags', '64000', 'tags', '64036'],
+    ['tags follow an odd length', '63999', 'tags'],
+    ['tags follow a filler byte', '63999', 'b"\\0" + tags'],
+  ])('plays a WAV to the end of its sound when %s', (_name, stated, after, riff = 'None') => {
+    const path = join(directory, 'sound.wav');
+    const result = python(`
+from struct import pack
+stated, path = ${stated}, ${JSON.stringify(path)}
+tags = b"id3 " + pack("<I", 40000) + bytes(range(1, 201)) * 200
+sound = bytes(range(1, 201)) * 320  # two seconds
+body = (b"WAVEfmt " + pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16) + b"data" + pack("<I", stated)
+        + (sound[:stated] if stated % 2 else sound) + ${after})
+with open(path, "wb") as target:
+    target.write(b"RIFF" + pack("<I", ${riff} or len(body)) + body)
+print(json.dumps([seconds(path, 30), wav_seconds(path, 30), outcome(lambda: seconds(path, 1.5))]))`);
+    expect(result[0]).toBeCloseTo(2, 3);
+    expect(result[1]).toBeCloseTo(2, 3);
+    expect(result[2]).toMatch(/^RecordingTooLong: /);
+  });
+
+  it.each([
     ['ordinary timestamps', 'TS'],
     ['timestamps that never advance', '0'],
   ])('stops soon after the limit and says so, with %s', (_name, timestamps) => {

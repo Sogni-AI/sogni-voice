@@ -26,6 +26,37 @@ class RecordingTooLong(ValueError):
         )
 
 
+def _chunk(file, position):
+    """Name and end of the part of a RIFF file that starts at ``position``."""
+    file.seek(position)
+    header = file.read(8)
+    return header[:4], position + 8 + int.from_bytes(header[4:], "little")
+
+
+def _outlasts_header(audio_path) -> bool:
+    """Whether a WAV has more sound than its header says.
+
+    An interrupted recorder leaves an old length there, and ffmpeg stops at it. Tags
+    can follow the sound as well; played as sound they would be noise.
+    """
+    size = os.path.getsize(audio_path)
+    with open(audio_path, "rb") as file:
+        head = file.read(12)
+        if head[:4] != b"RIFF" or head[8:] != b"WAVE":
+            return False
+        name, end = _chunk(file, 12)
+        while name and name != b"data":
+            name, end = _chunk(file, end + end % 2)
+        if end + 8 > size:
+            return False
+        # A filler byte belongs after an odd length, but not every program writes it.
+        for start in {end, end + end % 2}:
+            name, tag_end = _chunk(file, start)
+            if name.isascii() and name.decode().isprintable() and tag_end <= size:
+                return False
+    return True
+
+
 def _decode(audio_path, output_args, sample_rate, sample_bytes, max_seconds) -> bytes:
     if not os.path.isfile(audio_path):
         raise FileNotFoundError(audio_path)
@@ -37,7 +68,9 @@ def _decode(audio_path, output_args, sample_rate, sample_bytes, max_seconds) -> 
 
     decoded = subprocess.run(
         [
-            ffmpeg, "-nostdin", "-y", "-v", "error", "-i", audio_path,
+            ffmpeg, "-nostdin", "-y", "-v", "error",
+            *(["-ignore_length", "1"] if _outlasts_header(audio_path) else []),
+            "-i", audio_path,
             "-vn", "-ac", "1", "-ar", str(sample_rate),
             # Stops one second past the limit by the amount of audio written. -t goes
             # by timestamps, which can jump (a paused recording) or stand still.

@@ -312,4 +312,17 @@ describe('Limited API key', () => {
         .rejects.toThrow('AUTH_LIMITED_VOICES has no matching route');
     });
   });
+
+  it('keeps running after a damaged compressed upload', async () => {
+    const damaged = (url) => server.inject({
+      method: 'POST',
+      url,
+      headers: { ...MAIN, 'content-type': 'multipart/form-data; boundary=limited', 'content-encoding': 'gzip' },
+      payload: 'not compressed',
+    });
+    expect((await damaged(SPEECH)).statusCode).toBe(415);
+    expect((await damaged('/transcribe')).statusCode).toBe(400);
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect((await speak(MAIN)).statusCode).toBe(200);
+  });
 });

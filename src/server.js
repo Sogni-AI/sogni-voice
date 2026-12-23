@@ -141,7 +141,9 @@ export const createServer = async () => {
 
   await registerPlugins(server);
   server.route(routes);
-  attachRealtimeTranscriptionWebSocket(server);
+  if (config.transcription?.enabled && config.transcription?.realtimeEnabled) {
+    attachRealtimeTranscriptionWebSocket(server);
+  }
 
   return server;
 };

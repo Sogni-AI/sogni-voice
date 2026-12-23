@@ -174,7 +174,7 @@ Examples for local-only, allowlist, and public `CORS_ORIGINS=*` setups are in `e
 | PREWARM_TRANSCRIPTION | 1 | Pre-load model on server start |
 | PARAKEET_REALTIME_ENABLED | 1 | Enable `WS /v1/realtime/transcription` |
 | PARAKEET_REALTIME_MAX_SECONDS | 300 | Maximum audio duration per live session |
-| PARAKEET_REALTIME_IDLE_TIMEOUT_MS | 15000 | Close a live connection after this long without client messages |
+| PARAKEET_REALTIME_IDLE_TIMEOUT_MS | 15000 | Close a live connection after this long without client messages, or without the API key when one is required |
 | PARAKEET_REALTIME_CHUNK_TIMEOUT_MS | 30000 | Per-frame daemon timeout |
 | PARAKEET_REALTIME_MAX_CHUNK_BYTES | 262144 | Maximum binary WebSocket frame size |
 | PARAKEET_REALTIME_CONTEXT_LEFT | 256 | Native streaming left context in encoder frames |

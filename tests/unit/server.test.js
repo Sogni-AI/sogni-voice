@@ -188,6 +188,27 @@ describe('server security configuration', () => {
     }
   });
 
+  it.each([
+    [true, true, 1],
+    [true, false, 0],
+    [false, true, 0],
+  ])('offers live transcription only where it can run (enabled %s, realtime %s)', async (enabled, realtimeEnabled, listeners) => {
+    vi.doMock('../../src/config/index.js', () => ({
+      config: {
+        server: { port: 3000, host: '127.0.0.1', corsOrigins: [] },
+        auth: { enabled: false, apiKey: null },
+        transcription: { enabled, realtimeEnabled },
+      },
+    }));
+    vi.doMock('../../src/plugins/index.js', () => ({ registerPlugins: vi.fn() }));
+    vi.doMock('../../src/routes/index.js', () => ({ routes: [] }));
+
+    const { createServer } = await import('../../src/server.js');
+    const server = await createServer();
+    expect(server.listener.listenerCount('upgrade')).toBe(listeners);
+    await server.stop();
+  });
+
   it('should allow loopback host without auth', async () => {
     vi.doMock('../../src/config/index.js', () => ({
       config: {

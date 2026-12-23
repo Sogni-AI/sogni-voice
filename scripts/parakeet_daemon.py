@@ -33,7 +33,6 @@ MODEL_REVISION = os.environ.get(
     "PARAKEET_MODEL_REVISION",
     "ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15",
 )
-CHUNK_DURATION = float(os.environ.get("PARAKEET_CHUNK_DURATION") or 120.0)
 REALTIME_ENABLED = os.environ.get("PARAKEET_REALTIME_ENABLED", "1").lower() in {
     "1",
     "true",
@@ -140,7 +139,11 @@ class ParakeetDaemon:
             }
 
         try:
-            result = self.run_model(audio_path, CHUNK_DURATION)
+            chunk_duration_env = os.environ.get("PARAKEET_CHUNK_DURATION")
+            chunk_duration = (
+                float(chunk_duration_env) if chunk_duration_env else 120.0
+            )
+            result = self.run_model(audio_path, chunk_duration)
 
             if hasattr(result, "text"):
                 text = result.text
@@ -484,9 +487,6 @@ class ParakeetDaemon:
         result["id"] = request_id
         return result
 
-    def next_line(self) -> str:
-        return sys.stdin.readline()
-
     def run(self):
         def handle_signal(signum, _frame):
             print(f"Received signal {signum}, shutting down...", file=sys.stderr)
@@ -503,7 +503,7 @@ class ParakeetDaemon:
 
         while self.running:
             try:
-                line = self.next_line()
+                line = sys.stdin.readline()
                 if not line:
                     print("stdin closed, shutting down...", file=sys.stderr)
                     break

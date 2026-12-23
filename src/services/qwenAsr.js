@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Boom from '@hapi/boom';
 import { config } from '../config/index.js';
 import { QwenASRError } from '../utils/errors.js';
 
@@ -90,7 +91,9 @@ export class QwenASRService {
           if (response.success) {
             pending.resolve(response);
           } else {
-            pending.reject(new QwenASRError(response.error || 'Qwen3-ASR request failed'));
+            pending.reject(response.invalid_input
+              ? Boom.badRequest(response.error)
+              : new QwenASRError(response.error || 'Qwen3-ASR request failed'));
           }
         } catch (error) {
           console.error('Failed to parse Qwen3-ASR daemon response:', line, error);

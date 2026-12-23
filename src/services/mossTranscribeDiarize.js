@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Boom from '@hapi/boom';
 import { config } from '../config/index.js';
 import { MossTranscribeDiarizeError } from '../utils/errors.js';
 
@@ -110,9 +111,11 @@ export class MossTranscribeDiarizeService {
           if (response.success) {
             pending.resolve(response);
           } else {
-            pending.reject(new MossTranscribeDiarizeError(
-              response.error || 'MOSS Transcribe-Diarize request failed',
-            ));
+            pending.reject(response.invalid_input
+              ? Boom.badRequest(response.error)
+              : new MossTranscribeDiarizeError(
+                response.error || 'MOSS Transcribe-Diarize request failed',
+              ));
           }
         } catch (error) {
           console.error('Failed to parse MOSS Transcribe-Diarize daemon response:', line, error);

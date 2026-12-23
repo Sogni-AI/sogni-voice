@@ -11,13 +11,13 @@ from contextlib import contextmanager
 import json
 import os
 import re
-import shutil
 import signal
-import subprocess
 import sys
 import tempfile
 import traceback
 import wave
+
+from audio_decode import RecordingTooLong, decode_wav
 
 
 sys.stdout.reconfigure(line_buffering=True)
@@ -139,44 +139,11 @@ class QwenAsrDaemon:
     @contextmanager
     def normalized_audio(self, audio_path):
         """Decode any accepted audio/video upload to a backend-safe WAV."""
-        if not os.path.isfile(audio_path):
-            raise FileNotFoundError(audio_path)
-
-        ffmpeg_bin = shutil.which("ffmpeg") or shutil.which(
-            "ffmpeg",
-            path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-        )
-        if ffmpeg_bin is None:
-            raise RuntimeError("ffmpeg not found on PATH. Install with: brew install ffmpeg")
-
         handle = tempfile.NamedTemporaryFile(prefix="qwen-asr-", suffix=".wav", delete=False)
         normalized_path = handle.name
         handle.close()
         try:
-            proc = subprocess.run(
-                [
-                    ffmpeg_bin,
-                    "-nostdin",
-                    "-y",
-                    "-loglevel",
-                    "error",
-                    "-i",
-                    audio_path,
-                    "-vn",
-                    "-ac",
-                    "1",
-                    "-ar",
-                    "16000",
-                    "-c:a",
-                    "pcm_s16le",
-                    normalized_path,
-                ],
-                capture_output=True,
-                check=False,
-            )
-            if proc.returncode != 0:
-                stderr = proc.stderr.decode(errors="replace").strip()
-                raise RuntimeError(f"ffmpeg decode failed: {stderr or 'unknown error'}")
+            decode_wav(audio_path, normalized_path)
             yield normalized_path
         finally:
             try:
@@ -327,6 +294,8 @@ class QwenAsrDaemon:
                 return response
         except FileNotFoundError:
             return {"success": False, "error": f"Audio file not found: {audio_path}"}
+        except RecordingTooLong as exc:
+            return {"success": False, "error": str(exc), "invalid_input": True}
         except Exception as exc:
             print(f"Qwen3-ASR transcription error: {exc}", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
@@ -349,6 +318,8 @@ class QwenAsrDaemon:
                 }
         except FileNotFoundError:
             return {"success": False, "error": f"Audio file not found: {audio_path}"}
+        except RecordingTooLong as exc:
+            return {"success": False, "error": str(exc), "invalid_input": True}
         except Exception as exc:
             print(f"Qwen3 alignment error: {exc}", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)

@@ -12,12 +12,12 @@ the ready message reports realtime: false.
 """
 
 import os
-import subprocess
 import sys
 import traceback
 from functools import cached_property
 from types import SimpleNamespace
 
+from audio_decode import decode_samples
 from parakeet_daemon import MODEL_ID, MODEL_REVISION, ParakeetDaemon
 
 SENTENCE_END = (".", "?", "!", "…", "。", "？", "！")
@@ -82,22 +82,7 @@ class TransformersParakeet:
 
     def load_audio(self, audio_path: str):
         """Decode any ffmpeg-readable file to mono float32 at the model's rate."""
-        if not os.path.exists(audio_path):
-            raise FileNotFoundError(audio_path)
-        decoded = subprocess.run(
-            [
-                "ffmpeg", "-nostdin", "-v", "error", "-i", audio_path,
-                "-f", "f32le", "-ac", "1", "-ar", str(self.sample_rate), "-",
-            ],
-            capture_output=True,
-            check=False,
-        )
-        if decoded.returncode != 0:
-            raise RuntimeError(
-                "ffmpeg could not decode the audio: "
-                + decoded.stderr.decode("utf-8", "replace").strip()[-300:]
-            )
-        return self._np.frombuffer(decoded.stdout, dtype="<f4")
+        return self._np.frombuffer(decode_samples(audio_path, self.sample_rate), dtype="<f4")
 
     def transcribe(self, audio_path: str, chunk_duration: float = 120.0):
         audio = self.load_audio(audio_path)
@@ -160,6 +145,9 @@ class TranscriptionResult:
 
 
 class ParakeetTransformersDaemon(ParakeetDaemon):
+    def run_model(self, audio_path: str, chunk_duration: float):
+        return self.model.transcribe(audio_path, chunk_duration=chunk_duration)
+
     def load_model(self) -> bool:
         try:
             print(f"Loading {MODEL_ID}@{MODEL_REVISION} with transformers...", file=sys.stderr)

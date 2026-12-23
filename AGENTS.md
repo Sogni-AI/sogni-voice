@@ -124,6 +124,7 @@ This is a Hapi.js REST API with ES modules (`"type": "module"`).
 - `PARAKEET_MODEL_REVISION` (ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15)
 - `PARAKEET_PYTHON_PATH` (./.venv/bin/python3)
 - `TRANSCRIBE_TIMEOUT` (300000ms), `DAEMON_STARTUP_TIMEOUT` (120000ms)
+- `TRANSCRIBE_MAX_AUDIO_SECONDS` (14400) - longest recording accepted; `scripts/audio_decode.py` decodes for every engine
 - `PREWARM_TRANSCRIPTION` (true)
 - `PARAKEET_REALTIME_ENABLED` (true), `PARAKEET_REALTIME_MAX_SECONDS` (300)
 - `PARAKEET_REALTIME_IDLE_TIMEOUT_MS` (15000), `PARAKEET_REALTIME_CHUNK_TIMEOUT_MS` (30000)

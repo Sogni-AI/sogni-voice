@@ -22,7 +22,8 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 ${body}
 `;
-  const result = spawnSync(python, ['-c', script], { encoding: 'utf8' });
+  const env = { ...process.env, PYTHONPATH: join(repoRoot, 'scripts') };
+  const result = spawnSync(python, ['-c', script], { encoding: 'utf8', env });
   if (result.status !== 0) throw new Error(result.stderr || result.stdout);
   return JSON.parse(result.stdout);
 };

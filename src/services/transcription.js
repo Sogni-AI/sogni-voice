@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Boom from '@hapi/boom';
 import { config } from '../config/index.js';
 import { TranscriptionError } from '../utils/errors.js';
 
@@ -120,7 +121,9 @@ export class TranscriptionService {
 
           pendingRequests.delete(response.id);
           if (!response.success) {
-            pending.reject(new TranscriptionError(response.error || 'Parakeet request failed'));
+            pending.reject(response.invalid_input
+              ? Boom.badRequest(response.error)
+              : new TranscriptionError(response.error || 'Parakeet request failed'));
           } else if (pending.rawResponse) {
             pending.resolve(response);
           } else {

@@ -170,6 +170,7 @@ Examples for local-only, allowlist, and public `CORS_ORIGINS=*` setups are in `e
 | PARAKEET_MODEL_REVISION | ed2b7e8…ef7e15 | Immutable tested model commit |
 | PARAKEET_PYTHON_PATH | ./.venv/bin/python3 | Parakeet daemon interpreter |
 | TRANSCRIBE_TIMEOUT | 300000 | Transcription timeout (ms) |
+| TRANSCRIBE_MAX_AUDIO_SECONDS | 14400 | Longest recording accepted (4 hours). A longer one gets a 400. MOSS Transcribe-Diarize and Nemotron have their own limits. |
 | DAEMON_STARTUP_TIMEOUT | 120000 | Daemon startup timeout (ms) |
 | PREWARM_TRANSCRIPTION | 1 | Pre-load model on server start |
 | PARAKEET_REALTIME_ENABLED | 1 | Enable `WS /v1/realtime/transcription` |

@@ -82,6 +82,12 @@ export class MossTranscribeDiarizeService {
         },
       });
 
+      // A request can be written just after the engine died. 'close' follows and answers
+      // it; without a listener the error would end the whole server.
+      daemonProcess.stdin.on('error', (error) => {
+        console.error(`MOSS Transcribe-Diarize daemon took no input: ${error.message}`);
+      });
+
       daemonProcess.stderr.on('data', (data) => {
         console.log(`[moss-td-daemon] ${data.toString().trim()}`);
       });

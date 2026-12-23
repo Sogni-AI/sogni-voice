@@ -72,6 +72,19 @@ describe.each([
     expect(engines).toHaveLength(3);
   });
 
+  it('are answered when the engine dies as one is sent, and the server stays up', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const request = service[method]('/tmp/a.wav');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(engines[0].stdin.listenerCount('error')).toBeGreaterThan(0);
+    engines[0].stdin._write = (_chunk, _encoding, callback) => callback(new Error('write EPIPE'));
+    engines[0].reply({ status: 'ready' });
+    const failed = expect(request).rejects.toThrow(/terminated/);
+    await vi.waitFor(() => expect(engines[0].stdin.errored).toBeTruthy());
+    engines[0].emit('close', null);
+    await failed;
+  });
+
   it('share one engine even when the last one failed and has not exited yet', async () => {
     const failed = service[method]('/tmp/a.wav');
     await new Promise((resolve) => setImmediate(resolve));

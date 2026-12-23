@@ -74,6 +74,12 @@ export class TranscriptionService {
       });
       daemonProcess = spawnedProcess;
 
+      // A request can be written just after the engine died. 'close' follows and answers
+      // it; without a listener the error would end the whole server.
+      spawnedProcess.stdin.on('error', (error) => {
+        console.error(`Parakeet daemon took no input: ${error.message}`);
+      });
+
       spawnedProcess.stderr.on('data', (data) => {
         console.log(`[parakeet-daemon] ${data.toString().trim()}`);
       });

@@ -274,6 +274,53 @@ describe('Parakeet realtime transcription WebSocket', () => {
     expect(service.startRealtimeSession).not.toHaveBeenCalled();
   });
 
+  describe('before a session starts', () => {
+    const idleTimeout = 200;
+    const connect = async (options) => {
+      await server.stop();
+      server = Hapi.server({ port: 0, host: '127.0.0.1' });
+      attachRealtimeTranscriptionWebSocket(server, {
+        service,
+        realtimeConfig: { realtimeMaxChunkBytes: 64 * 1024, realtimeIdleTimeout: idleTimeout },
+        authConfig: { enabled: true, apiKey: 'correct-key' },
+        corsOrigins: [],
+      });
+      await server.start();
+      const client = openClient(
+        `ws://127.0.0.1:${server.info.port}${REALTIME_TRANSCRIPTION_PATH}`,
+        options,
+      );
+      await client.opened;
+      await client.nextMessage();
+      return client;
+    };
+
+    it('ends a connection that sends pings but no key', async () => {
+      const { socket } = await connect();
+      const codes = [];
+      socket.on('message', (data) => codes.push(JSON.parse(data.toString('utf8')).code));
+      const closed = new Promise((resolve) => socket.once('close', () => resolve('closed')));
+      const pings = setInterval(() => socket.send(JSON.stringify({ type: 'ping' })), idleTimeout / 5);
+      const outcome = await Promise.race([
+        closed,
+        new Promise((resolve) => setTimeout(() => resolve('still open'), idleTimeout * 5)),
+      ]);
+      clearInterval(pings);
+      socket.terminate();
+      expect(outcome).toBe('closed');
+      expect(codes).toContain('idle_timeout');
+    });
+
+    it('keeps a connection open for a client that showed its key and sends pings', async () => {
+      const { socket } = await connect({ headers: { 'X-API-Key': 'correct-key' } });
+      const pings = setInterval(() => socket.send(JSON.stringify({ type: 'ping' })), idleTimeout / 5);
+      await new Promise((resolve) => setTimeout(resolve, idleTimeout * 3));
+      clearInterval(pings);
+      expect(socket.readyState).toBe(WebSocket.OPEN);
+      socket.terminate();
+    });
+  });
+
   it('maps the single-session limit to a retryable busy event', async () => {
     service.startRealtimeSession.mockRejectedValueOnce(
       new Error('Another Parakeet realtime session is already active'),

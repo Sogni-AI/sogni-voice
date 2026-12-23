@@ -240,6 +240,7 @@ describe('POST /transcribe', () => {
     expect(mockNemotronTranscribe).toHaveBeenCalledWith(expect.any(String), {
       timestamps: false, wordTimestamps: false, diarize: true,
       hotwords: 'Sogni', prompt: undefined, maxNewTokens: undefined,
+      signal: expect.any(AbortSignal),
     });
     expect(mockDiarize).not.toHaveBeenCalled();
     expect(mockTranscribe).not.toHaveBeenCalled();

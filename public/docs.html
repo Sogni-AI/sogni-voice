@@ -263,6 +263,14 @@ response = requests.post(
 with open('output.wav', 'wb') as f:
     f.write(response.content)</code></pre>
 
+    <h3>Speech and Transcription Key</h3>
+    <p>A server can have a second API key for clients that only need these requests:</p>
+    <ul>
+      <li><code>POST /transcribe</code> with the default Parakeet engine</li>
+      <li><code>POST /{engine}/voices/clone/{voice}/generate</code> with the voices the server lists for it</li>
+    </ul>
+    <p>It has a daily amount per client address. Set it up with <code>AUTH_LIMITED_API_KEY</code> and <code>AUTH_LIMITED_VOICES</code>.</p>
+
     <h3>Public Endpoints</h3>
     <p>These endpoints are always accessible without authentication:</p>
     <ul>
@@ -278,6 +286,7 @@ with open('output.wav', 'wb') as f:
   "error": "Unauthorized",
   "message": "Missing API key. Provide X-API-Key header or Authorization: Bearer &lt;key&gt;"
 }</code></pre>
+    <p>The speech and transcription key returns 403 on any other request, and 429 with a <code>Retry-After</code> header once its daily amount is used.</p>
     </div>
   </details>
 
@@ -346,7 +355,7 @@ with open('output.wav', 'wb') as f:
       <tr>
         <td><code>file</code> <span class="required">*</span></td>
         <td>File</td>
-        <td>Audio file to transcribe (supports common formats: mp3, wav, webm, m4a, etc.)</td>
+        <td>Audio file to transcribe (supports common formats: mp3, wav, webm, m4a, etc.), up to 4 hours long</td>
       </tr>
       <tr>
         <td><code>engine</code> <span class="optional">(optional)</span></td>
@@ -761,7 +770,7 @@ with open('output.wav', 'wb') as f:
       <tr>
         <td><code>audio</code> <span class="required">*</span></td>
         <td>File</td>
-        <td>Reference audio file (WAV, MP3, OGG)</td>
+        <td>Reference audio file (WAV, MP3, OGG); 5-10 seconds recommended, 5 minutes at most</td>
       </tr>
       <tr>
         <td><code>cloneId</code> <span class="optional">(optional)</span></td>

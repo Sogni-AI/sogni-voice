@@ -78,6 +78,10 @@ services:
       - ../../fish_voice_clones:/app/fish_voice_clones
       - ../../pocket_voice_clones:/app/pocket_voice_clones
       - cache:/root/.cache
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://$${HOST:-127.0.0.1}:$${PORT:-3000}/health"]
+      interval: 15s
+      timeout: 10s
 
 volumes:
   # Hugging Face downloads (Pocket TTS) and vLLM's compile cache, which makes

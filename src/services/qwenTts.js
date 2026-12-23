@@ -1,7 +1,7 @@
 import { DaemonRequestQueue } from '../utils/daemonRequestQueue.js';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { join, dirname, isAbsolute, resolve as resolvePath } from 'node:path';
+import { join, dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { access } from 'node:fs/promises';
 import { config } from '../config/index.js';
@@ -30,6 +30,10 @@ export class QwenTTSService {
    */
   constructor(variant = config.qwenTts.baseModelVariant || 'base-0.6b') {
     this.variant = variant;
+    this.pythonPath = resolvePath(
+      projectRoot,
+      config.qwenTts.pythonPath || './.venv-qwen-tts/bin/python3',
+    );
     this.daemonProcess = null;
     this.daemonReady = false;
     this.initPromise = null;
@@ -78,11 +82,7 @@ export class QwenTTSService {
 
       console.log(`Starting Qwen3-TTS daemon (variant: ${this.variant})...`);
 
-      const configuredPython = config.qwenTts.pythonPath || './.venv-qwen-tts/bin/python3';
-      const pythonPath = isAbsolute(configuredPython)
-        ? configuredPython
-        : resolvePath(projectRoot, configuredPython);
-      this.daemonProcess = spawn(pythonPath, [daemonPath], {
+      this.daemonProcess = spawn(this.pythonPath, [daemonPath], {
         stdio: ['pipe', 'pipe', 'pipe'],
         env: {
           ...process.env,

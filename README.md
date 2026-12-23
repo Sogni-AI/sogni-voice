@@ -170,11 +170,12 @@ Examples for local-only, allowlist, and public `CORS_ORIGINS=*` setups are in `e
 | PARAKEET_MODEL_REVISION | ed2b7e8…ef7e15 | Immutable tested model commit |
 | PARAKEET_PYTHON_PATH | ./.venv/bin/python3 | Parakeet daemon interpreter |
 | TRANSCRIBE_TIMEOUT | 300000 | Transcription timeout (ms) |
+| TRANSCRIBE_MAX_AUDIO_SECONDS | 14400 | Longest recording accepted (4 hours). A longer one gets a 400. MOSS Transcribe-Diarize and Nemotron have their own limits. |
 | DAEMON_STARTUP_TIMEOUT | 120000 | Daemon startup timeout (ms) |
 | PREWARM_TRANSCRIPTION | 1 | Pre-load model on server start |
 | PARAKEET_REALTIME_ENABLED | 1 | Enable `WS /v1/realtime/transcription` |
 | PARAKEET_REALTIME_MAX_SECONDS | 300 | Maximum audio duration per live session |
-| PARAKEET_REALTIME_IDLE_TIMEOUT_MS | 15000 | Close a live connection after this long without client messages |
+| PARAKEET_REALTIME_IDLE_TIMEOUT_MS | 15000 | Close a live connection after this long without client messages, or without the API key when one is required |
 | PARAKEET_REALTIME_CHUNK_TIMEOUT_MS | 30000 | Per-frame daemon timeout |
 | PARAKEET_REALTIME_MAX_CHUNK_BYTES | 262144 | Maximum binary WebSocket frame size |
 | PARAKEET_REALTIME_CONTEXT_LEFT | 256 | Native streaming left context in encoder frames |
@@ -290,6 +291,11 @@ Select MOSS-TTS-Nano in `./setup.sh` to create `.venv-moss-tts`, install MLX-Aud
 | AUTH_API_KEY | (none) | API key for authenticating requests |
 | DANGEROUSLY_ALLOW_IMPORTS | 0 | Allow voice clone imports without API key authentication |
 | DANGEROUSLY_ALLOW_VOICE_CLONING | 0 | Allow clone creation, generation, download, rename, and deletion without API key authentication |
+| AUTH_LIMITED_API_KEY | (none) | Second API key, limited to transcription and speech with selected voices |
+| AUTH_LIMITED_VOICES | (none) | Voices the second key can use, as comma-separated `engine/voice` entries |
+| AUTH_LIMITED_DAILY_CHARACTERS | 20000 | Speech the second key can generate per client address per day |
+| AUTH_LIMITED_DAILY_UPLOAD_MB | 100 | Audio the second key can transcribe per client address per day |
+| CLIENT_IP_HEADER | (none) | Request header in which your reverse proxy puts the client address |
 
 `./setup.sh` creates `.venv-qwen-tts`, pins `mlx-audio==0.4.5`, and offers Balanced, Quality, or Compact Base/CustomVoice pairs. VoiceDesign is a separate lazy daemon so ordinary TTS does not pay its memory or startup cost. `QWEN_TTS_MODEL_VARIANT` remains a deprecated rollback key; new deployments should use the three explicit model variables above.
 
@@ -417,6 +423,26 @@ curl -X POST http://localhost:3000/tts \
   -H "Content-Type: application/json" \
   -d '{"text": "Hello world"}'
 ```
+
+### Second Key for Speech and Transcription
+
+A client that only transcribes audio and speaks with a few saved voices can have its own key:
+
+```bash
+# .env
+AUTH_LIMITED_API_KEY=your_second_api_key_here
+AUTH_LIMITED_VOICES=fish-tts/narrator,pocket-tts/host
+```
+
+It works for these requests:
+- `POST /transcribe` with the default Parakeet engine
+- `POST /{engine}/voices/clone/{voice}/generate` for each `engine/voice` in `AUTH_LIMITED_VOICES`. Engines are `fish-tts`, `drama3-tts`, `pocket-tts`, and `qwen-tts`.
+
+Every other request answers `403` and needs `AUTH_API_KEY`.
+
+With this key, each client address can generate 20,000 characters of speech and upload 100 MB of audio per UTC day. Every request counts as at least 100 characters or 100 KB. Past that the API answers `429` with a `Retry-After` header. Change the amounts with `AUTH_LIMITED_DAILY_CHARACTERS` and `AUTH_LIMITED_DAILY_UPLOAD_MB`. The totals are kept in memory, so restarting the server clears them.
+
+Behind a reverse proxy, every request arrives from the proxy's own address. Set `CLIENT_IP_HEADER` to the header in which the proxy puts the client address, for example `X-Real-IP`, and make sure the proxy always overwrites that header. IPv6 clients are counted by /64 network. The server logs the address it counted whenever it answers `429`.
 
 ### Public Endpoints
 
@@ -1074,7 +1100,7 @@ with open('output.wav', 'wb') as f:
 
 #### Voice Cloning
 
-Create a voice clone from reference audio (5-10 seconds recommended):
+Create a voice clone from reference audio (5-10 seconds recommended, 5 minutes at most):
 
 > **Authentication required by default:** clone create/generate/download/delete/rename routes require a valid API key unless you explicitly set `DANGEROUSLY_ALLOW_VOICE_CLONING=1`.
 

@@ -1,8 +1,12 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 
-const daemonPath = fileURLToPath(new URL('../../../scripts/nemotron_daemon.py', import.meta.url));
+const scripts = fileURLToPath(new URL('../../../scripts', import.meta.url));
+const daemonPath = join(scripts, 'nemotron_daemon.py');
 const run = (body) => {
   const result = spawnSync('python3', ['-c', `
 import importlib.util, json, io, wave
@@ -12,7 +16,7 @@ spec = importlib.util.spec_from_file_location('nemotron', ${JSON.stringify(daemo
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 ${body}
-`], { encoding: 'utf8' });
+`], { encoding: 'utf8', env: { ...process.env, PYTHONPATH: scripts } });
   if (result.status !== 0) throw new Error(result.stderr);
   return JSON.parse(result.stdout);
 };
@@ -41,13 +45,12 @@ print(json.dumps(module.sentence_segments(words)))
   });
 
   const fakeDecode = `
-def decode(args, **kwargs):
-    with wave.open(args[-1], 'wb') as audio:
+def decode(_source, target, **_kwargs):
+    with wave.open(target, 'wb') as audio:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(16000)
         audio.writeframes(bytes(32000))
-    return SimpleNamespace(returncode=0)
 daemon = module.NemotronDaemon()
 daemon.backend = 'vllm'
 `;
@@ -64,7 +67,7 @@ def respond(request, **kwargs):
             {'word': 'Hello', 'start': 0.2, 'end': 0.6, 'speaker': '<spk:0>'}
         ]}
     }))
-with patch.object(module.subprocess, 'run', decode), patch.object(module, 'urlopen', respond):
+with patch.object(module, 'decode_wav', decode), patch.object(module, 'urlopen', respond):
     result = daemon.transcribe({'audio_path': '/tmp/input.webm', 'diarize': True,
                                'word_timestamps': True, 'max_new_tokens': 64})
 print(json.dumps({'result': result, 'sent': sent[0]}))
@@ -88,7 +91,7 @@ def respond(*args, **kwargs):
         'choices': [{'message': {'content': 'Hello'}, 'finish_reason': 'stop'}],
         'ctc_timestamps': {'error': 'alignment unavailable', 'words': []}
     }))
-with patch.object(module.subprocess, 'run', decode), patch.object(module, 'urlopen', respond):
+with patch.object(module, 'decode_wav', decode), patch.object(module, 'urlopen', respond):
     try:
         daemon.transcribe({'audio_path': '/tmp/input.wav', 'timestamps': True})
     except RuntimeError as error:
@@ -98,4 +101,34 @@ with patch.object(module.subprocess, 'run', decode), patch.object(module, 'urlop
 `);
     expect(result.error).toContain('alignment unavailable');
   });
+
+  it.skipIf(spawnSync('ffmpeg', ['-version']).status !== 0)(
+    'hears all of a recording that was paused, and reports a file without audio',
+    () => {
+      const directory = mkdtempSync(join(tmpdir(), 'nemotron-'));
+      try {
+        const paused = join(directory, 'paused.webm');
+        // Ten seconds of sound with a pause of more than an hour in the middle.
+        const { status, stderr } = spawnSync('ffmpeg', [
+          '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=460:duration=10:sample_rate=48000',
+          '-c:a', 'libopus', '-bsf:a', "setts=ts='if(gte(TS*TB,5),TS+3700/TB,TS)'", paused,
+        ], { encoding: 'utf8' });
+        expect(status, stderr).toBe(0);
+        const [heard, refused] = run(`
+daemon = module.NemotronDaemon()
+daemon.backend = 'mlx'
+daemon.model = SimpleNamespace(generate=lambda *_args, **_kwargs: SimpleNamespace(text='', generation_tokens=1))
+heard = daemon.transcribe({'audio_path': ${JSON.stringify(paused)}})['metrics']['audioSeconds']
+try:
+    daemon.transcribe({'audio_path': ${JSON.stringify(daemonPath)}})
+except ValueError as error:
+    print(json.dumps([heard, str(error)]))
+`);
+        expect(heard).toBeCloseTo(10, 1);
+        expect(refused).toMatch(/^Cannot decode the uploaded audio: /);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
 });

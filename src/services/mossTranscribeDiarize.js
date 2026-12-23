@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Boom from '@hapi/boom';
 import { config } from '../config/index.js';
 import { MossTranscribeDiarizeError } from '../utils/errors.js';
 
@@ -35,8 +36,11 @@ export class MossTranscribeDiarizeService {
   async initialize() {
     if (daemonReady) return;
     if (initPromise) return initPromise;
-    initPromise = this._startDaemon();
-    return initPromise;
+    const before = daemonProcess;
+    const start = this._startDaemon();
+    // An engine's exit clears its start. One that never became a process has no exit.
+    if (daemonProcess !== before) initPromise = start;
+    return start;
   }
 
   async _startDaemon() {
@@ -81,6 +85,12 @@ export class MossTranscribeDiarizeService {
         },
       });
 
+      // A request can be written just after the engine died. 'close' follows and answers
+      // it; without a listener the error would end the whole server.
+      daemonProcess.stdin.on('error', (error) => {
+        console.error(`MOSS Transcribe-Diarize daemon took no input: ${error.message}`);
+      });
+
       daemonProcess.stderr.on('data', (data) => {
         console.log(`[moss-td-daemon] ${data.toString().trim()}`);
       });
@@ -99,7 +109,6 @@ export class MossTranscribeDiarizeService {
 
           if (response.status === 'error' && !daemonReady) {
             clearStartupTimeout();
-            initPromise = null;
             settleReject(new MossTranscribeDiarizeError(`Daemon failed to start: ${response.error}`));
             return;
           }
@@ -110,9 +119,11 @@ export class MossTranscribeDiarizeService {
           if (response.success) {
             pending.resolve(response);
           } else {
-            pending.reject(new MossTranscribeDiarizeError(
-              response.error || 'MOSS Transcribe-Diarize request failed',
-            ));
+            pending.reject(response.invalid_input
+              ? Boom.badRequest(response.error)
+              : new MossTranscribeDiarizeError(
+                response.error || 'MOSS Transcribe-Diarize request failed',
+              ));
           }
         } catch (error) {
           console.error('Failed to parse MOSS Transcribe-Diarize daemon response:', line, error);
@@ -161,8 +172,6 @@ export class MossTranscribeDiarizeService {
 
   async _ensureDaemon() {
     if (!daemonReady || !daemonProcess) {
-      initPromise = null;
-      daemonReady = false;
       await this.initialize();
     }
   }

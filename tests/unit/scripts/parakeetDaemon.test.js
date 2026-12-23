@@ -28,7 +28,8 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 ${body}
 `;
-  const result = spawnSync(python, ['-c', script], { encoding: 'utf8' });
+  const env = { ...process.env, PYTHONPATH: join(repoRoot, 'scripts') };
+  const result = spawnSync(python, ['-c', script], { encoding: 'utf8', env });
   if (result.status !== 0) throw new Error(result.stderr || result.stdout);
   return JSON.parse(result.stdout);
 };
@@ -69,6 +70,35 @@ class Model:
         self.context = Context()
         return self.context
 `;
+
+describe('parakeet daemon batch transcription', () => {
+  itWithPython('stops a long recording once its upload is gone', () => {
+    const result = runPython(`
+import os
+import tempfile
+
+class Model:
+    chunks = 0
+    def transcribe(self, _path, chunk_duration, chunk_callback=lambda *_progress: None):
+        for end in (1, 2, 3):
+            chunk_callback(end, 3)
+            self.chunks += 1
+            if self.chunks == 2:
+                os.unlink(upload)
+        return "text"
+
+upload = tempfile.mkstemp()[1]
+module.decode_wav = lambda *_args: None
+daemon = module.ParakeetDaemon()
+daemon.model = Model()
+answer = daemon.transcribe(upload)
+print(json.dumps({"answer": answer, "chunks": daemon.model.chunks}))
+`);
+    expect(result.answer).toMatchObject({ success: false });
+    expect(result.answer.error).toMatch(/^Audio file not found/);
+    expect(result.chunks).toBe(2);
+  });
+});
 
 describe('parakeet daemon realtime protocol', () => {
   itWithMlx('streams float32 PCM and returns interim plus final word timings', () => {

@@ -10,6 +10,7 @@ import { nemotronService } from '../services/nemotron.js';
 import { mossTranscribeDiarizeService } from '../services/mossTranscribeDiarize.js';
 import { diarizationService } from '../services/diarization.js';
 import { tempFileManager } from '../utils/tempFile.js';
+import { requestCancellation } from '../utils/requestCancellation.js';
 import {
   getExtension,
   sanitizeEchoFilename,
@@ -157,6 +158,7 @@ export const transcribeRoutes = [
       tags: ['api', 'transcription'],
     },
     handler: async (request, h) => {
+      const cancellation = requestCancellation(request);
       let tempDir = null;
 
       try {
@@ -296,18 +298,24 @@ export const transcribeRoutes = [
           : engine === 'moss-td'
             ? mossTranscribeDiarizeService
             : transcriptionService;
-        const [transcribeOutcome, diarizeOutcome] = await Promise.allSettled([
+        const work = Promise.allSettled([
           selectedService.transcribe(tempFilePath, {
             timestamps,
             wordTimestamps,
             ...(engine === 'qwen3' ? { language: languageParam || 'auto' } : {}),
             ...(engine === 'moss-td' ? { prompt, hotwords, maxNewTokens } : {}),
-            ...(engine === 'nemotron' ? { prompt, hotwords, maxNewTokens, diarize: diarizeRequested } : {}),
+            ...(engine === 'nemotron' ? {
+              prompt, hotwords, maxNewTokens, diarize: diarizeRequested, signal: cancellation.signal,
+            } : {}),
           }),
           wantDiarize
             ? diarizationService.diarize(tempFilePath, { numSpeakers, minSpeakers, maxSpeakers })
             : Promise.resolve(null),
         ]);
+        const outcomes = await Promise.race([work, cancellation.aborted]);
+        // Nobody waits any more. Deleting the upload (finally) tells the engine to stop.
+        if (!outcomes) return h.abandon;
+        const [transcribeOutcome, diarizeOutcome] = outcomes;
 
         if (transcribeOutcome.status === 'rejected') {
           throw transcribeOutcome.reason;
@@ -428,6 +436,7 @@ export const transcribeRoutes = [
         console.error('Transcription error:', error);
         throw Boom.badImplementation('Transcription failed');
       } finally {
+        cancellation.dispose();
         if (tempDir) {
           await tempFileManager.cleanup(tempDir);
         }

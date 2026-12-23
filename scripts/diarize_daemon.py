@@ -32,10 +32,10 @@ Setup:
 import os
 import sys
 import json
-import shutil
 import signal
-import subprocess
 import traceback
+
+from audio_decode import decode_samples
 
 sys.stdout.reconfigure(line_buffering=True)
 sys.stderr.reconfigure(line_buffering=True)
@@ -98,35 +98,13 @@ class DiarizationDaemon:
         """
         import torch
 
-        ffmpeg_bin = shutil.which("ffmpeg") or shutil.which(
-            "ffmpeg", path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-        )
-        if ffmpeg_bin is None:
-            raise RuntimeError(
-                "ffmpeg not found on PATH. Install with: brew install ffmpeg",
-            )
-
-        proc = subprocess.run(
-            [
-                ffmpeg_bin, "-nostdin", "-loglevel", "error",
-                "-i", audio_path,
-                "-ac", "1",
-                "-ar", "16000",
-                "-f", "f32le",
-                "-",
-            ],
-            capture_output=True,
-            check=False,
-        )
-        if proc.returncode != 0:
-            stderr = proc.stderr.decode(errors="replace").strip()
-            raise RuntimeError(f"ffmpeg decode failed: {stderr or 'unknown error'}")
-        if not proc.stdout:
+        decoded = decode_samples(audio_path)
+        if not decoded:
             raise RuntimeError("ffmpeg produced no audio (empty or unreadable file)")
 
         # bytearray provides writable storage and avoids PyTorch's warning for
         # tensors backed by immutable subprocess output bytes.
-        samples = torch.frombuffer(bytearray(proc.stdout), dtype=torch.float32)
+        samples = torch.frombuffer(bytearray(decoded), dtype=torch.float32)
         waveform = samples.unsqueeze(0)
         return waveform, 16000
 

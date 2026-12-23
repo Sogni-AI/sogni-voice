@@ -12,12 +12,12 @@ the ready message reports realtime: false.
 """
 
 import os
-import subprocess
 import sys
 import traceback
 from functools import cached_property
 from types import SimpleNamespace
 
+from audio_decode import decode_samples
 from parakeet_daemon import MODEL_ID, MODEL_REVISION, ParakeetDaemon
 
 SENTENCE_END = (".", "?", "!", "…", "。", "？", "！")
@@ -82,29 +82,18 @@ class TransformersParakeet:
 
     def load_audio(self, audio_path: str):
         """Decode any ffmpeg-readable file to mono float32 at the model's rate."""
-        if not os.path.exists(audio_path):
-            raise FileNotFoundError(audio_path)
-        decoded = subprocess.run(
-            [
-                "ffmpeg", "-nostdin", "-v", "error", "-i", audio_path,
-                "-f", "f32le", "-ac", "1", "-ar", str(self.sample_rate), "-",
-            ],
-            capture_output=True,
-            check=False,
-        )
-        if decoded.returncode != 0:
-            raise RuntimeError(
-                "ffmpeg could not decode the audio: "
-                + decoded.stderr.decode("utf-8", "replace").strip()[-300:]
-            )
-        return self._np.frombuffer(decoded.stdout, dtype="<f4")
+        return self._np.frombuffer(decode_samples(audio_path, self.sample_rate), dtype="<f4")
 
-    def transcribe(self, audio_path: str, chunk_duration: float = 120.0):
+    def transcribe(
+        self, audio_path: str, chunk_duration: float = 120.0, between_windows=lambda: None
+    ):
         audio = self.load_audio(audio_path)
         window = max(int(chunk_duration * self.sample_rate), self.sample_rate)
         windows = []
         start = 0
         while start < len(audio):
+            if windows:
+                between_windows()
             end = len(audio) if len(audio) - start <= window else quietest_cut(
                 audio, start, start + window, self.sample_rate
             )
@@ -115,7 +104,7 @@ class TransformersParakeet:
                 )
             windows.append((output, start / self.sample_rate))
             start = end
-        return TranscriptionResult(self.processor, windows)
+        return TranscriptionResult(self.processor, windows, between_windows)
 
 
 class TranscriptionResult:
@@ -123,9 +112,10 @@ class TranscriptionResult:
     seconds per few minutes of audio, so they are decoded only when read (a
     request asked for timestamps)."""
 
-    def __init__(self, processor, windows):
+    def __init__(self, processor, windows, between_windows=lambda: None):
         self._processor = processor
         self._windows = windows
+        self._between_windows = between_windows
         texts = (
             processor.batch_decode(output.sequences, skip_special_tokens=True)[0].strip()
             for output, _offset in windows
@@ -135,7 +125,9 @@ class TranscriptionResult:
     @cached_property
     def tokens(self) -> list:
         tokens = []
-        for output, offset in self._windows:
+        for index, (output, offset) in enumerate(self._windows):
+            if index:
+                self._between_windows()
             _texts, timestamps = self._processor.decode(
                 output.sequences, durations=output.durations, skip_special_tokens=True
             )
@@ -160,6 +152,13 @@ class TranscriptionResult:
 
 
 class ParakeetTransformersDaemon(ParakeetDaemon):
+    def run_model(self, audio_path: str, chunk_duration: float):
+        return self.model.transcribe(
+            audio_path,
+            chunk_duration=chunk_duration,
+            between_windows=lambda: self.between_windows(audio_path),
+        )
+
     def load_model(self) -> bool:
         try:
             print(f"Loading {MODEL_ID}@{MODEL_REVISION} with transformers...", file=sys.stderr)

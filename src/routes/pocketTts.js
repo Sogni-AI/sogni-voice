@@ -9,9 +9,10 @@ import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { join, basename } from 'node:path';
 import { config } from '../config/index.js';
+import { convertReferenceAudio, unpackZip } from '../utils/cloneUploads.js';
 import { pocketTtsService } from '../services/pocketTts.js';
 import { tempFileManager } from '../utils/tempFile.js';
-import { requestHasValidApiKey } from '../utils/apiKey.js';
+import { orLimitedApiKey, requestHasValidApiKey } from '../utils/apiKey.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -229,14 +230,7 @@ export const pocketTtsRoutes = [
         const wavPath = await tempFileManager.createTempFile(tempDir, 'wav');
         console.log(`Converting audio to WAV: ${uploadedPath} -> ${wavPath}`);
 
-        await execFileAsync('ffmpeg', [
-          '-i', uploadedPath,
-          '-ar', '24000',
-          '-ac', '1',
-          '-c:a', 'pcm_s16le',
-          '-y',
-          wavPath,
-        ], { timeout: 300000 });
+        await convertReferenceAudio(uploadedPath, wavPath, 24000);
 
         const result = await pocketTtsService.createVoiceClone(wavPath, cloneId);
 
@@ -262,7 +256,7 @@ export const pocketTtsRoutes = [
     method: 'POST',
     path: '/pocket-tts/voices/clone/{cloneId}/generate',
     options: {
-      pre: [{ method: checkEnabled }, { method: checkCloneAuthorized }],
+      pre: [{ method: checkEnabled }, { method: orLimitedApiKey(checkCloneAuthorized) }],
       validate: {
         params: Joi.object({
           cloneId: Joi.string().required().pattern(/^[a-zA-Z0-9_-]+$/)
@@ -490,7 +484,10 @@ export const pocketTtsRoutes = [
     path: '/pocket-tts/voices/clone/import',
     options: {
       auth: false,
-      pre: [{ method: checkEnabled }, { method: checkImportAuthorized }],
+      // Decided from the headers, before the upload is read.
+      ext: {
+        onPreAuth: [{ method: checkEnabled }, { method: checkImportAuthorized }],
+      },
       payload: {
         maxBytes: config.upload.maxFileSizeBytes,
         output: 'stream',
@@ -528,10 +525,7 @@ export const pocketTtsRoutes = [
         // Create extraction directory
         await mkdir(extractDir, { recursive: true });
 
-        // Extract ZIP using system unzip command
-        await execFileAsync('unzip', ['-o', zipPath, '-d', extractDir], {
-          timeout: 60000,
-        });
+        await unpackZip(zipPath, extractDir, pocketTtsService.pythonPath);
 
         // Find reference.wav in extracted contents (may be in root or subdirectory)
         const extractedFiles = await readdir(extractDir);
@@ -594,14 +588,7 @@ export const pocketTtsRoutes = [
 
         // Convert audio to correct format (24000 Hz, mono, 16-bit PCM)
         const convertedWavPath = join(tempDir, 'converted.wav');
-        await execFileAsync('ffmpeg', [
-          '-i', referenceWavPath,
-          '-ar', '24000',
-          '-ac', '1',
-          '-c:a', 'pcm_s16le',
-          '-y',
-          convertedWavPath,
-        ], { timeout: 300000 });
+        await convertReferenceAudio(referenceWavPath, convertedWavPath, 24000);
 
         // Create voice clone using the service (this will copy to the clones directory)
         const result = await pocketTtsService.createVoiceClone(convertedWavPath, cloneId);

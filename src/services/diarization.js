@@ -19,8 +19,11 @@ export class DiarizationService {
   async initialize() {
     if (daemonReady) return;
     if (initPromise) return initPromise;
-    initPromise = this._startDaemon();
-    return initPromise;
+    const before = daemonProcess;
+    const start = this._startDaemon();
+    // An engine's exit clears its start. One that never became a process has no exit.
+    if (daemonProcess !== before) initPromise = start;
+    return start;
   }
 
   async _startDaemon() {
@@ -37,6 +40,12 @@ export class DiarizationService {
           DIARIZATION_MODEL_ID: config.diarization.modelId,
           ...(config.diarization.hfToken ? { HF_TOKEN: config.diarization.hfToken } : {}),
         },
+      });
+
+      // A request can be written just after the engine died. 'close' follows and answers
+      // it; without a listener the error would end the whole server.
+      daemonProcess.stdin.on('error', (error) => {
+        console.error(`Diarization daemon took no input: ${error.message}`);
       });
 
       daemonProcess.stderr.on('data', (data) => {
@@ -65,7 +74,6 @@ export class DiarizationService {
               clearTimeout(startupTimeoutId);
               startupTimeoutId = null;
             }
-            initPromise = null;
             reject(new DiarizationError(`Daemon failed to start: ${response.error}`));
             return;
           }
@@ -128,8 +136,6 @@ export class DiarizationService {
   async _ensureDaemon() {
     if (!daemonReady || !daemonProcess) {
       console.log('Diarization daemon not available, attempting to start...');
-      initPromise = null;
-      daemonReady = false;
       await this.initialize();
     }
   }

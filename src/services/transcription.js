@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Boom from '@hapi/boom';
 import { config } from '../config/index.js';
 import { TranscriptionError } from '../utils/errors.js';
 
@@ -28,8 +29,11 @@ export class TranscriptionService {
     if (daemonReady) return;
     if (initPromise) return initPromise;
 
-    initPromise = this._startDaemon();
-    return initPromise;
+    const before = daemonProcess;
+    const start = this._startDaemon();
+    // An engine's exit clears its start. One that never became a process has no exit.
+    if (daemonProcess !== before) initPromise = start;
+    return start;
   }
 
   async _startDaemon() {
@@ -72,6 +76,12 @@ export class TranscriptionService {
         },
       });
       daemonProcess = spawnedProcess;
+
+      // A request can be written just after the engine died. 'close' follows and answers
+      // it; without a listener the error would end the whole server.
+      spawnedProcess.stdin.on('error', (error) => {
+        console.error(`Parakeet daemon took no input: ${error.message}`);
+      });
 
       spawnedProcess.stderr.on('data', (data) => {
         console.log(`[parakeet-daemon] ${data.toString().trim()}`);
@@ -120,7 +130,9 @@ export class TranscriptionService {
 
           pendingRequests.delete(response.id);
           if (!response.success) {
-            pending.reject(new TranscriptionError(response.error || 'Parakeet request failed'));
+            pending.reject(response.invalid_input
+              ? Boom.badRequest(response.error)
+              : new TranscriptionError(response.error || 'Parakeet request failed'));
           } else if (pending.rawResponse) {
             pending.resolve(response);
           } else {
@@ -189,8 +201,6 @@ export class TranscriptionService {
   async _ensureDaemon() {
     if (!daemonReady || !daemonProcess) {
       console.log('Daemon not available, attempting to start...');
-      initPromise = null;
-      daemonReady = false;
       await this.initialize();
     }
   }

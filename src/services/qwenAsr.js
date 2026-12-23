@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Boom from '@hapi/boom';
 import { config } from '../config/index.js';
 import { QwenASRError } from '../utils/errors.js';
 
@@ -20,8 +21,11 @@ export class QwenASRService {
   async initialize() {
     if (daemonReady) return;
     if (initPromise) return initPromise;
-    initPromise = this._startDaemon();
-    return initPromise;
+    const before = daemonProcess;
+    const start = this._startDaemon();
+    // An engine's exit clears its start. One that never became a process has no exit.
+    if (daemonProcess !== before) initPromise = start;
+    return start;
   }
 
   async _startDaemon() {
@@ -61,6 +65,12 @@ export class QwenASRService {
         },
       });
 
+      // A request can be written just after the engine died. 'close' follows and answers
+      // it; without a listener the error would end the whole server.
+      daemonProcess.stdin.on('error', (error) => {
+        console.error(`Qwen3-ASR daemon took no input: ${error.message}`);
+      });
+
       daemonProcess.stderr.on('data', (data) => {
         console.log(`[qwen-asr-daemon] ${data.toString().trim()}`);
       });
@@ -79,7 +89,6 @@ export class QwenASRService {
 
           if (response.status === 'error' && !daemonReady) {
             clearStartupTimeout();
-            initPromise = null;
             settleReject(new QwenASRError(`Daemon failed to start: ${response.error}`));
             return;
           }
@@ -90,7 +99,9 @@ export class QwenASRService {
           if (response.success) {
             pending.resolve(response);
           } else {
-            pending.reject(new QwenASRError(response.error || 'Qwen3-ASR request failed'));
+            pending.reject(response.invalid_input
+              ? Boom.badRequest(response.error)
+              : new QwenASRError(response.error || 'Qwen3-ASR request failed'));
           }
         } catch (error) {
           console.error('Failed to parse Qwen3-ASR daemon response:', line, error);
@@ -130,8 +141,6 @@ export class QwenASRService {
 
   async _ensureDaemon() {
     if (!daemonReady || !daemonProcess) {
-      initPromise = null;
-      daemonReady = false;
       await this.initialize();
     }
   }

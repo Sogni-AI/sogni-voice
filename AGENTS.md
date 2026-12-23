@@ -124,6 +124,7 @@ This is a Hapi.js REST API with ES modules (`"type": "module"`).
 - `PARAKEET_MODEL_REVISION` (ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15)
 - `PARAKEET_PYTHON_PATH` (./.venv/bin/python3)
 - `TRANSCRIBE_TIMEOUT` (300000ms), `DAEMON_STARTUP_TIMEOUT` (120000ms)
+- `TRANSCRIBE_MAX_AUDIO_SECONDS` (14400) - longest recording accepted; `scripts/audio_decode.py` decodes for every engine
 - `PREWARM_TRANSCRIPTION` (true)
 - `PARAKEET_REALTIME_ENABLED` (true), `PARAKEET_REALTIME_MAX_SECONDS` (300)
 - `PARAKEET_REALTIME_IDLE_TIMEOUT_MS` (15000), `PARAKEET_REALTIME_CHUNK_TIMEOUT_MS` (30000)
@@ -167,6 +168,9 @@ This is a Hapi.js REST API with ES modules (`"type": "module"`).
 
 **Security**:
 - `DANGEROUSLY_ALLOW_IMPORTS` (false) - Allow voice clone imports without API key authentication
+- `AUTH_LIMITED_API_KEY` (none), `AUTH_LIMITED_VOICES` (none) - Second key for `POST /transcribe` and for speech with the listed `engine/voice` entries. `src/plugins/auth.js` allows it on exact paths, so new routes need the main key unless added there.
+- `AUTH_LIMITED_DAILY_CHARACTERS` (20000), `AUTH_LIMITED_DAILY_UPLOAD_MB` (100) - Its daily amounts per client address
+- `CLIENT_IP_HEADER` (none) - Header in which the reverse proxy puts the client address
 
 ## External Dependencies
 

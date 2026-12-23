@@ -13,8 +13,11 @@ import os
 import re
 import signal
 import sys
+import tempfile
 import time
 import traceback
+
+from audio_decode import RecordingTooLong, decode_wav
 
 
 sys.stdout.reconfigure(line_buffering=True)
@@ -104,6 +107,23 @@ class ParakeetDaemon:
             self.send_response({"status": "error", "error": str(exc)})
             return False
 
+    def between_windows(self, audio_path: str) -> None:
+        """A long recording is transcribed in windows; stop when nobody waits any more."""
+        # The API deletes the upload when its request ends: answered, timed out or cancelled.
+        if not os.path.exists(audio_path):
+            raise FileNotFoundError(audio_path)
+
+    def run_model(self, audio_path: str, chunk_duration: float):
+        # parakeet-mlx would convert the upload to this same format itself, whatever its length.
+        with tempfile.TemporaryDirectory(prefix="parakeet-") as directory:
+            wav_path = os.path.join(directory, "audio.wav")
+            decode_wav(audio_path, wav_path, self.sample_rate)
+            return self.model.transcribe(
+                wav_path,
+                chunk_duration=chunk_duration,
+                chunk_callback=lambda *_progress: self.between_windows(audio_path),
+            )
+
     def transcribe(
         self,
         audio_path: str,
@@ -123,10 +143,7 @@ class ParakeetDaemon:
             chunk_duration = (
                 float(chunk_duration_env) if chunk_duration_env else 120.0
             )
-            result = self.model.transcribe(
-                audio_path,
-                chunk_duration=chunk_duration,
-            )
+            result = self.run_model(audio_path, chunk_duration)
 
             if hasattr(result, "text"):
                 text = result.text
@@ -152,6 +169,8 @@ class ParakeetDaemon:
                 "success": False,
                 "error": f"Audio file not found: {audio_path}",
             }
+        except RecordingTooLong as exc:
+            return {"success": False, "error": str(exc), "invalid_input": True}
         except Exception as exc:
             print(f"Transcription error: {exc}", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)

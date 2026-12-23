@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { config } from '../config/index.js';
+import { convertReferenceAudio } from '../utils/cloneUploads.js';
 import { mossTtsService } from '../services/mossTts.js';
 import { tempFileManager } from '../utils/tempFile.js';
 import { requestHasValidApiKey } from '../utils/apiKey.js';
@@ -263,13 +264,9 @@ export const mossTtsRoutes = [
 
         const wavPath = await tempFileManager.createTempFile(tempDir, 'wav');
         try {
-          await execFileAsync('ffmpeg', [
-            '-nostdin', '-y', '-loglevel', 'error',
-            '-i', uploadedPath,
-            '-vn', '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
-            wavPath,
-          ], { timeout: 300000 });
+          await convertReferenceAudio(uploadedPath, wavPath, 48000);
         } catch (error) {
+          if (error.isBoom) throw error;
           throw Boom.badRequest(`Reference audio could not be decoded: ${error.stderr || error.message}`);
         }
 

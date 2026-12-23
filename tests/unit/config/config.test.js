@@ -23,6 +23,11 @@ describe('config', () => {
     process.env.HOST = '';
     process.env.CORS_ORIGINS = '';
     process.env.DANGEROUSLY_ALLOW_VOICE_CLONING = '';
+    process.env.AUTH_LIMITED_API_KEY = '';
+    process.env.AUTH_LIMITED_VOICES = '';
+    process.env.AUTH_LIMITED_DAILY_CHARACTERS = '';
+    process.env.AUTH_LIMITED_DAILY_UPLOAD_MB = '';
+    process.env.CLIENT_IP_HEADER = '';
     process.env.TTS_MODEL_ID = '';
     process.env.TTS_DEFAULT_VOICE = '';
     process.env.TTS_DEFAULT_SPEED = '';
@@ -156,6 +161,33 @@ describe('config', () => {
       process.env.DANGEROUSLY_ALLOW_VOICE_CLONING = '1';
       const { config } = await import('../../../src/config/index.js');
       expect(config.auth.dangerouslyAllowVoiceCloning).toBe(true);
+    });
+
+    it('should have no limited API key by default', async () => {
+      const { config } = await import('../../../src/config/index.js');
+      expect(config.auth).toMatchObject({
+        limitedApiKey: null,
+        limitedVoices: [],
+        limitedDailyCharacters: 20000,
+        limitedDailyUploadBytes: 100 * 1024 * 1024,
+        clientIpHeader: null,
+      });
+    });
+
+    it('should read the limited API key settings', async () => {
+      process.env.AUTH_LIMITED_API_KEY = 'limited-key';
+      process.env.AUTH_LIMITED_VOICES = ' fish-tts/narrator, pocket-tts/host ,';
+      process.env.AUTH_LIMITED_DAILY_CHARACTERS = '5000';
+      process.env.AUTH_LIMITED_DAILY_UPLOAD_MB = '10';
+      process.env.CLIENT_IP_HEADER = 'X-Real-IP';
+      const { config } = await import('../../../src/config/index.js');
+      expect(config.auth).toMatchObject({
+        limitedApiKey: 'limited-key',
+        limitedVoices: ['fish-tts/narrator', 'pocket-tts/host'],
+        limitedDailyCharacters: 5000,
+        limitedDailyUploadBytes: 10 * 1024 * 1024,
+        clientIpHeader: 'x-real-ip',
+      });
     });
   });
 

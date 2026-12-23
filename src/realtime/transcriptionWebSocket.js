@@ -150,6 +150,11 @@ export const attachRealtimeTranscriptionWebSocket = (
     let operationQueue = Promise.resolve();
     let queuedAudioBytes = 0;
     const headerApiKey = extractApiKeyFromHeaders(request.headers);
+    const authenticate = (messageApiKey) => {
+      if (!effectiveAuthConfig.enabled) return true;
+      return apiKeysMatch(headerApiKey || messageApiKey, effectiveAuthConfig.apiKey);
+    };
+    let authenticated = authenticate();
 
     const send = (message) => {
       if (socket.readyState === WebSocket.OPEN) {
@@ -158,6 +163,8 @@ export const attachRealtimeTranscriptionWebSocket = (
     };
 
     const resetIdleTimer = () => {
+      // Until a client has shown its key, its messages don't extend the first wait.
+      if (idleTimer && !authenticated) return;
       if (idleTimer) clearTimeout(idleTimer);
       if (state === 'closed' || state === 'starting') return;
       idleTimer = setTimeout(() => {
@@ -202,11 +209,6 @@ export const attachRealtimeTranscriptionWebSocket = (
       socket.close(details.closeCode, details.code);
     };
 
-    const authenticate = (messageApiKey) => {
-      if (!effectiveAuthConfig.enabled) return true;
-      return apiKeysMatch(headerApiKey || messageApiKey, effectiveAuthConfig.apiKey);
-    };
-
     const start = async (message) => {
       if (state !== 'awaiting_start') {
         throw protocolError('A realtime session has already been started on this connection');
@@ -216,6 +218,7 @@ export const attachRealtimeTranscriptionWebSocket = (
         error.realtimeCode = 'unauthorized';
         throw error;
       }
+      authenticated = true;
       if (message.encoding != null && message.encoding !== 'pcm_f32le') {
         throw protocolError('Only pcm_f32le audio encoding is supported');
       }

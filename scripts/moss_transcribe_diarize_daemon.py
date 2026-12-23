@@ -5,14 +5,14 @@ from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, distribution
 import json
 import os
-import shutil
 import signal
-import subprocess
 import sys
 import tempfile
 import time
 import traceback
 import wave
+
+from audio_decode import RecordingTooLong, decode_wav
 
 
 sys.stdout.reconfigure(line_buffering=True)
@@ -123,44 +123,11 @@ class MossTranscribeDiarizeDaemon:
 
     @contextmanager
     def normalized_audio(self, audio_path):
-        if not os.path.isfile(audio_path):
-            raise FileNotFoundError(audio_path)
-
-        ffmpeg_bin = shutil.which("ffmpeg") or shutil.which(
-            "ffmpeg",
-            path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-        )
-        if ffmpeg_bin is None:
-            raise RuntimeError("ffmpeg not found on PATH. Install with: brew install ffmpeg")
-
         handle = tempfile.NamedTemporaryFile(prefix="moss-td-", suffix=".wav", delete=False)
         normalized_path = handle.name
         handle.close()
         try:
-            proc = subprocess.run(
-                [
-                    ffmpeg_bin,
-                    "-nostdin",
-                    "-y",
-                    "-loglevel",
-                    "error",
-                    "-i",
-                    audio_path,
-                    "-vn",
-                    "-ac",
-                    "1",
-                    "-ar",
-                    "16000",
-                    "-c:a",
-                    "pcm_s16le",
-                    normalized_path,
-                ],
-                capture_output=True,
-                check=False,
-            )
-            if proc.returncode != 0:
-                stderr = proc.stderr.decode(errors="replace").strip()
-                raise RuntimeError(f"ffmpeg decode failed: {stderr or 'unknown error'}")
+            decode_wav(audio_path, normalized_path, max_seconds=MAX_AUDIO_SECONDS)
             yield normalized_path
         finally:
             try:
@@ -199,12 +166,6 @@ class MossTranscribeDiarizeDaemon:
 
             with self.normalized_audio(audio_path) as normalized_path:
                 duration = self.audio_duration(normalized_path)
-                if duration > MAX_AUDIO_SECONDS:
-                    raise ValueError(
-                        f"MOSS Transcribe-Diarize supports audio up to {MAX_AUDIO_SECONDS} "
-                        f"seconds; received {duration:.1f} seconds"
-                    )
-
                 started = time.monotonic()
                 result = generate_transcription(
                     self.model,
@@ -261,6 +222,8 @@ class MossTranscribeDiarizeDaemon:
             }
         except FileNotFoundError:
             return {"success": False, "error": f"Audio file not found: {audio_path}"}
+        except RecordingTooLong as exc:
+            return {"success": False, "error": str(exc), "invalid_input": True}
         except Exception as exc:
             print(f"MOSS Transcribe-Diarize request failed: {exc}", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)

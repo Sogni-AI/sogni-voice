@@ -8,10 +8,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { config } from '../config/index.js';
+import { convertReferenceAudio } from '../utils/cloneUploads.js';
 import { fishTtsService } from '../services/fishTts.js';
 import { drama3TtsService } from '../services/drama3Tts.js';
 import { tempFileManager } from '../utils/tempFile.js';
-import { requestHasValidApiKey } from '../utils/apiKey.js';
+import { orLimitedApiKey, requestHasValidApiKey } from '../utils/apiKey.js';
 import {
   ALLOWED_AUDIO_EXTENSIONS,
   getExtension,
@@ -128,11 +129,9 @@ const decodeReference = async (audio, tempDir) => {
 
   const wavPath = await tempFileManager.createTempFile(tempDir, 'wav');
   try {
-    await execFileAsync('ffmpeg', [
-      '-nostdin', '-y', '-loglevel', 'error',
-      '-i', uploadedPath, '-vn', '-ar', '44100', '-ac', '1', '-c:a', 'pcm_s16le', wavPath,
-    ], { timeout: 300000 });
+    await convertReferenceAudio(uploadedPath, wavPath, 44100);
   } catch (error) {
+    if (error.isBoom) throw error;
     throw Boom.badRequest(`Reference audio could not be decoded: ${error.stderr || error.message}`);
   }
   return wavPath;
@@ -199,7 +198,7 @@ const createFishTtsRoutes = ({
       method: 'POST',
       path: `${basePath}/voices/clone/{cloneId}/generate`,
       options: {
-        pre: [{ method: checkEnabled }, { method: checkCloneAuthorized }],
+        pre: [{ method: checkEnabled }, { method: orLimitedApiKey(checkCloneAuthorized) }],
         validate: {
           params: Joi.object({ cloneId: cloneIdSchema.required() }),
           query: Joi.object({ format: Joi.string().valid('wav', 'opus', 'buffer') }).unknown(true),

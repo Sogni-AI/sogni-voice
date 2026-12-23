@@ -64,6 +64,19 @@ from moss_transcribe_diarize_daemon import MossTranscribeDiarizeDaemon
 daemon = MossTranscribeDiarizeDaemon()
 answer = lambda path: {**daemon.transcribe(path), "id": "r"}
 `],
+  ['Nemotron', available, `
+import nemotron_daemon
+nemotron_daemon.MAX_AUDIO_SECONDS = 10
+daemon = nemotron_daemon.NemotronDaemon()
+daemon.backend = "mlx"
+daemon.model = SimpleNamespace(generate=lambda path, **_kwargs: SimpleNamespace(
+    text=f"heard {seconds(path)}", generation_tokens=1))
+def answer(path):
+    try:
+        return {"id": "r", "success": True, **daemon.transcribe({"audio_path": path})}
+    except ValueError as error:  # main() answers these as invalid input
+        return {"id": "r", "success": False, "invalid_input": True, "error": str(error)}
+`],
 ];
 
 describe('longest recording an engine accepts', () => {

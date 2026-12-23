@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 import tempfile
 import time
@@ -15,8 +14,11 @@ import traceback
 from urllib.request import Request, urlopen
 import wave
 
+from audio_decode import decode_wav
+
 MODEL_ID = os.environ.get("NEMOTRON_MODEL_ID", "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B")
 REVISION = os.environ.get("NEMOTRON_MODEL_REVISION", "a188fff16c4f129a046788c2ad69e6198079a102")
+MAX_AUDIO_SECONDS = 60 * 60  # the model's documented limit
 ASR_PROMPT = "Transcribe the following audio."
 SPEAKER_PROMPT = (
     "Transcribe this audio with punctuation and capitalization. "
@@ -120,17 +122,13 @@ class NemotronDaemon:
         start = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="nemotron-") as directory:
             audio = Path(directory) / "audio.wav"
-            # Decode at most one hour plus one second so the model's documented
-            # limit is enforced even for a small compressed upload of long audio.
-            decoded = subprocess.run([
-                "ffmpeg", "-nostdin", "-y", "-v", "error", "-i", request["audio_path"],
-                "-t", "3601", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(audio),
-            ], capture_output=True, timeout=120)
-            if decoded.returncode:
-                raise ValueError("Cannot decode the uploaded audio: " + decoded.stderr.decode(errors="replace"))
+            try:
+                decode_wav(request["audio_path"], str(audio), max_seconds=MAX_AUDIO_SECONDS)
+            except RuntimeError as error:
+                raise ValueError(f"Cannot decode the uploaded audio: {error}") from error
             with wave.open(str(audio), "rb") as wav:
                 duration = wav.getnframes() / wav.getframerate()
-            if not 0 < duration <= 3600:
+            if not duration:
                 raise ValueError("Nemotron requires nonempty audio up to 60 minutes")
             max_tokens = request.get("max_new_tokens") or int(os.environ.get("NEMOTRON_MAX_NEW_TOKENS", "16384"))
             prompt = build_prompt(request)

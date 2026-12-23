@@ -525,7 +525,7 @@ export const pocketTtsRoutes = [
         // Create extraction directory
         await mkdir(extractDir, { recursive: true });
 
-        await unpackZip(zipPath, extractDir);
+        await unpackZip(zipPath, extractDir, pocketTtsService.pythonPath);
 
         // Find reference.wav in extracted contents (may be in root or subdirectory)
         const extractedFiles = await readdir(extractDir);

@@ -925,7 +925,7 @@ export const qwenTtsRoutes = [
         // Create extraction directory
         await mkdir(extractDir, { recursive: true });
 
-        await unpackZip(zipPath, extractDir);
+        await unpackZip(zipPath, extractDir, qwenTtsBaseService.pythonPath);
 
         // Find the voice clone file in extracted contents.
         const extractedFiles = await readdir(extractDir);

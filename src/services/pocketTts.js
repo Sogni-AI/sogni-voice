@@ -11,6 +11,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export class PocketTTSService {
   constructor() {
+    this.pythonPath = join(__dirname, '../../.venv/bin/python3');
     this.daemonProcess = null;
     this.daemonReady = false;
     this.initPromise = null;
@@ -49,8 +50,7 @@ export class PocketTTSService {
 
       console.log('Starting Pocket TTS daemon...');
 
-      const pythonPath = join(__dirname, '../../.venv/bin/python3');
-      this.daemonProcess = spawn(pythonPath, [daemonPath], {
+      this.daemonProcess = spawn(this.pythonPath, [daemonPath], {
         stdio: ['pipe', 'pipe', 'pipe'],
         env: {
           ...process.env,

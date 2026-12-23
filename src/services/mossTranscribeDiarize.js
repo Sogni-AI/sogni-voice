@@ -100,7 +100,6 @@ export class MossTranscribeDiarizeService {
 
           if (response.status === 'error' && !daemonReady) {
             clearStartupTimeout();
-            initPromise = null;
             settleReject(new MossTranscribeDiarizeError(`Daemon failed to start: ${response.error}`));
             return;
           }
@@ -164,8 +163,6 @@ export class MossTranscribeDiarizeService {
 
   async _ensureDaemon() {
     if (!daemonReady || !daemonProcess) {
-      initPromise = null;
-      daemonReady = false;
       await this.initialize();
     }
   }

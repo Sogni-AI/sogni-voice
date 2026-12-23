@@ -65,7 +65,6 @@ export class DiarizationService {
               clearTimeout(startupTimeoutId);
               startupTimeoutId = null;
             }
-            initPromise = null;
             reject(new DiarizationError(`Daemon failed to start: ${response.error}`));
             return;
           }
@@ -128,8 +127,6 @@ export class DiarizationService {
   async _ensureDaemon() {
     if (!daemonReady || !daemonProcess) {
       console.log('Diarization daemon not available, attempting to start...');
-      initPromise = null;
-      daemonReady = false;
       await this.initialize();
     }
   }

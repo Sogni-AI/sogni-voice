@@ -80,7 +80,6 @@ export class QwenASRService {
 
           if (response.status === 'error' && !daemonReady) {
             clearStartupTimeout();
-            initPromise = null;
             settleReject(new QwenASRError(`Daemon failed to start: ${response.error}`));
             return;
           }
@@ -133,8 +132,6 @@ export class QwenASRService {
 
   async _ensureDaemon() {
     if (!daemonReady || !daemonProcess) {
-      initPromise = null;
-      daemonReady = false;
       await this.initialize();
     }
   }

@@ -192,8 +192,6 @@ export class TranscriptionService {
   async _ensureDaemon() {
     if (!daemonReady || !daemonProcess) {
       console.log('Daemon not available, attempting to start...');
-      initPromise = null;
-      daemonReady = false;
       await this.initialize();
     }
   }

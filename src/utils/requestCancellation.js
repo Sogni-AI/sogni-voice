@@ -1,6 +1,9 @@
 /** Tie a generation's lifetime to the HTTP response, not the uploaded body. */
 export function requestCancellation(request) {
   const controller = new AbortController();
+  const aborted = new Promise((resolve) => {
+    controller.signal.addEventListener('abort', () => resolve(), { once: true });
+  });
   const response = request.raw.res;
   const abort = () => controller.abort();
   const onClose = () => {
@@ -13,6 +16,7 @@ export function requestCancellation(request) {
 
   return {
     signal: controller.signal,
+    aborted,
     dispose() {
       response.removeListener('close', onClose);
       request.events.removeListener('disconnect', abort);

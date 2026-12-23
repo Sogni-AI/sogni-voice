@@ -15,7 +15,7 @@ const engines = [
   ['Parakeet on MLX', available, `
 from parakeet_daemon import ParakeetDaemon
 class Model:
-    def transcribe(self, path, chunk_duration):
+    def transcribe(self, path, **_kwargs):
         return SimpleNamespace(text=f"heard {seconds(path)}")
 daemon = ParakeetDaemon()
 daemon.model = Model()

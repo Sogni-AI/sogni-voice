@@ -6,6 +6,7 @@ import { open, stat } from 'node:fs/promises';
 import { config } from '../config/index.js';
 import { qwenAsrService } from '../services/qwenAsr.js';
 import { tempFileManager } from '../utils/tempFile.js';
+import { requestCancellation } from '../utils/requestCancellation.js';
 import {
   getExtension,
   validateAudioUpload,
@@ -37,7 +38,8 @@ export const qwenAsrRoutes = [
       description: 'Align a known transcript to audio with Qwen3 ForcedAligner',
       tags: ['api', 'transcription', 'alignment'],
     },
-    handler: async (request) => {
+    handler: async (request, h) => {
+      const cancellation = requestCancellation(request);
       let tempDir = null;
       try {
         if (!config.qwenAsr.enabled) {
@@ -73,7 +75,11 @@ export const qwenAsrRoutes = [
           await fh.close();
         }
 
-        const result = await qwenAsrService.align(tempFilePath, text, language);
+        const result = await Promise.race([
+          qwenAsrService.align(tempFilePath, text, language),
+          cancellation.aborted,
+        ]);
+        if (!result) return h.abandon;
         return {
           success: true,
           text: result.text,
@@ -87,6 +93,7 @@ export const qwenAsrRoutes = [
         if (typeof error.toBoom === 'function') throw error.toBoom();
         throw Boom.badImplementation('Forced alignment failed');
       } finally {
+        cancellation.dispose();
         if (tempDir) await tempFileManager.cleanup(tempDir);
       }
     },

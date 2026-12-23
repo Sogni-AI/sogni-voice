@@ -84,12 +84,16 @@ class TransformersParakeet:
         """Decode any ffmpeg-readable file to mono float32 at the model's rate."""
         return self._np.frombuffer(decode_samples(audio_path, self.sample_rate), dtype="<f4")
 
-    def transcribe(self, audio_path: str, chunk_duration: float = 120.0):
+    def transcribe(
+        self, audio_path: str, chunk_duration: float = 120.0, between_windows=lambda: None
+    ):
         audio = self.load_audio(audio_path)
         window = max(int(chunk_duration * self.sample_rate), self.sample_rate)
         windows = []
         start = 0
         while start < len(audio):
+            if windows:
+                between_windows()
             end = len(audio) if len(audio) - start <= window else quietest_cut(
                 audio, start, start + window, self.sample_rate
             )
@@ -100,7 +104,7 @@ class TransformersParakeet:
                 )
             windows.append((output, start / self.sample_rate))
             start = end
-        return TranscriptionResult(self.processor, windows)
+        return TranscriptionResult(self.processor, windows, between_windows)
 
 
 class TranscriptionResult:
@@ -108,9 +112,10 @@ class TranscriptionResult:
     seconds per few minutes of audio, so they are decoded only when read (a
     request asked for timestamps)."""
 
-    def __init__(self, processor, windows):
+    def __init__(self, processor, windows, between_windows=lambda: None):
         self._processor = processor
         self._windows = windows
+        self._between_windows = between_windows
         texts = (
             processor.batch_decode(output.sequences, skip_special_tokens=True)[0].strip()
             for output, _offset in windows
@@ -120,7 +125,9 @@ class TranscriptionResult:
     @cached_property
     def tokens(self) -> list:
         tokens = []
-        for output, offset in self._windows:
+        for index, (output, offset) in enumerate(self._windows):
+            if index:
+                self._between_windows()
             _texts, timestamps = self._processor.decode(
                 output.sequences, durations=output.durations, skip_special_tokens=True
             )
@@ -146,7 +153,11 @@ class TranscriptionResult:
 
 class ParakeetTransformersDaemon(ParakeetDaemon):
     def run_model(self, audio_path: str, chunk_duration: float):
-        return self.model.transcribe(audio_path, chunk_duration=chunk_duration)
+        return self.model.transcribe(
+            audio_path,
+            chunk_duration=chunk_duration,
+            between_windows=lambda: self.between_windows(audio_path),
+        )
 
     def load_model(self) -> bool:
         try:

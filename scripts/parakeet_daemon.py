@@ -107,12 +107,22 @@ class ParakeetDaemon:
             self.send_response({"status": "error", "error": str(exc)})
             return False
 
+    def between_windows(self, audio_path: str) -> None:
+        """A long recording is transcribed in windows; stop when nobody waits any more."""
+        # The API deletes the upload when its request ends: answered, timed out or cancelled.
+        if not os.path.exists(audio_path):
+            raise FileNotFoundError(audio_path)
+
     def run_model(self, audio_path: str, chunk_duration: float):
         # parakeet-mlx would convert the upload to this same format itself, whatever its length.
         with tempfile.TemporaryDirectory(prefix="parakeet-") as directory:
             wav_path = os.path.join(directory, "audio.wav")
             decode_wav(audio_path, wav_path, self.sample_rate)
-            return self.model.transcribe(wav_path, chunk_duration=chunk_duration)
+            return self.model.transcribe(
+                wav_path,
+                chunk_duration=chunk_duration,
+                chunk_callback=lambda *_progress: self.between_windows(audio_path),
+            )
 
     def transcribe(
         self,
